@@ -1,10 +1,12 @@
 package com.danielealbano.androidremotecontrolmcp.integration
 
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -50,6 +52,38 @@ class SystemActionIntegrationTest {
                 assertTrue(result.content.isNotEmpty())
                 val text = (result.content[0] as TextContent).text
                 assertTrue(text.contains("executed successfully"))
+            }
+        }
+
+    @Test
+    fun `lock_screen calls actionExecutor and returns success`() =
+        runTest {
+            val deps = McpIntegrationTestHelper.createMockDependencies()
+            every { deps.accessibilityServiceProvider.isReady() } returns true
+            coEvery { deps.actionExecutor.lockScreen() } returns Result.success(Unit)
+
+            McpIntegrationTestHelper.withTestApplication(deps) { client, _ ->
+                val result = client.callTool(name = "android_lock_screen", arguments = emptyMap())
+                assertNotEquals(true, result.isError)
+                val text = (result.content[0] as TextContent).text
+                assertTrue(text.contains("Lock screen executed successfully"))
+                coVerify(exactly = 1) { deps.actionExecutor.lockScreen() }
+            }
+        }
+
+    @Test
+    fun `lock_screen returns an error result when the action fails`() =
+        runTest {
+            val deps = McpIntegrationTestHelper.createMockDependencies()
+            every { deps.accessibilityServiceProvider.isReady() } returns true
+            coEvery { deps.actionExecutor.lockScreen() } returns
+                Result.failure(RuntimeException("Global action 'lockScreen' failed"))
+
+            McpIntegrationTestHelper.withTestApplication(deps) { client, _ ->
+                val result = client.callTool(name = "android_lock_screen", arguments = emptyMap())
+                assertEquals(true, result.isError)
+                val text = (result.content[0] as TextContent).text
+                assertTrue(text.contains("Lock screen failed"))
             }
         }
 
